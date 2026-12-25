@@ -78,22 +78,6 @@ git push origin v1.2.3
 - Verifies required environment variables are documented
 - Builds the GitHub Pages documentation artifact
 
-### 5. ADR Badge Reports Workflow (`adr-badges.yml`)
-
-**Trigger**: Push to `main` that changes `docs/adr/**`, or manual dispatch
-
-**Purpose**: Publishes the two numbers the README's ADR badges render
-
-**Features**:
-- Regenerates `.adrkit/lint.json` and `.adrkit/queue.json` from the pinned local
-  adrkit binary (never a registry fetch — see ADR-0005)
-- Validates both reports with `bun run adr:check-reports` before publishing, so a
-  truncated write fails the run instead of rendering `no result` on the badge
-- Publishes to the dedicated `badges` branch as a single force-pushed orphan
-  commit — never to `main`, whose ruleset rejects workflow pushes (GH013), and
-  which the rebase-and-retry loop this replaced could not work around
-- Holds no write access to the default branch as a result
-
 ## Release Configuration
 
 ### `release.yml`

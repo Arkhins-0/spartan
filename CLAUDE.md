@@ -578,22 +578,6 @@ extension. `/speckit.plan` offers an optional `after_plan` check.
 CI (`.github/workflows/adr.yml`) lints the corpus on every pull request and
 comments the decisions governing the changed files.
 
-The two ADR badges in `README.md` — corpus size and ARB queue depth — are a
-recipe over JSON adrkit already emits, not a hosted service. When the corpus
-changes on `main`, `.github/workflows/adr-badges.yml` regenerates
-`.adrkit/lint.json` (`$.checked`) and `.adrkit/queue.json` (`$.totalItems`),
-validates them with `bun run adr:check-reports`, and force-pushes them as a
-single orphan commit to the dedicated **`badges`** branch, which is what
-shields.io reads. It does not write to `main`: the `main` ruleset requires four
-status checks that a workflow push cannot produce, so publishing there was
-rejected with GH013. A malformed report renders as `no result` rather than
-failing, so it is validated before it is published; regenerate the pair locally
-with the same two commands the workflow runs if you need to inspect them.
-
-The `.adrkit/*.json` committed on `main` are a point-in-time snapshot, not the
-published artifact — the `badges` branch is. Do not trust main's copies to be
-current, and do not "fix" the workflow by pointing it back at `main`.
-
 ### CI/CD and Releases
 
 Spartan uses semantic versioning with conventional commits:
