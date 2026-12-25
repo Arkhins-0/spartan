@@ -105,7 +105,7 @@ AWS_REGION="us-east-1"
 - `STRIPE_SECRET_KEY` / `STRIPE_CONNECT_WEBHOOK_SECRET` / `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` / `STRIPE_PLATFORM_FEE_BPS` - Stripe Connect for circuit session and signup-event payments (unset = free/manual-payment mode)
 - `STORAGE_PROVIDER` / `S3_BUCKET` / `S3_REGION` / `S3_ENDPOINT` / `BLOB_READ_WRITE_TOKEN` - Object storage for association documents and event galleries: a private S3-compatible bucket (recommended; signed, expiring reads) or Vercel Blob. Inferred from credentials when `STORAGE_PROVIDER` is unset; nothing set = uploads disabled
 - `EVENT_WAITLIST_CLAIM_HOURS` - Waitlist offer claim window in hours (default 24)
-- `STATS_MIN_AGE_LEVEL` - Minimum age classification allowing game scores/stats (default `SQUIRT_U10`)
+- `STATS_MIN_AGE_LEVEL` - Minimum age classification allowing game scores/stats (default `U10`)
 
 ## Development Workflow
 

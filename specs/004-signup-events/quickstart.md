@@ -13,8 +13,8 @@ BLOB_READ_WRITE_TOKEN=vercel_blob_rw_…
 # Waitlist offer claim window in hours (default 24; clamped to event start).
 EVENT_WAITLIST_CLAIM_HOURS=24
 
-# Minimum age classification allowing scores/stats (default SQUIRT_U10).
-STATS_MIN_AGE_LEVEL=SQUIRT_U10
+# Minimum age classification allowing scores/stats (default U10).
+STATS_MIN_AGE_LEVEL=U10
 
 # Online payments reuse the existing Stripe vars:
 # STRIPE_SECRET_KEY / STRIPE_CONNECT_WEBHOOK_SECRET /
@@ -55,7 +55,7 @@ stripe listen --forward-to localhost:3000/api/webhooks/stripe
    floaters, schedule two half-ice games (North/South), add floaters to both
    rotations, publish teams, check participants in, export the roster CSV.
 8. **Age gate** — U8 event: no score entry anywhere. Duplicate the event, set
-   classification to SQUIRT_U10 → score entry and results appear.
+   classification to U10 → score entry and results appear.
 9. **Media** — with Blob configured: upload a photo as a parent; verify a
    non-participant cannot view the gallery; remove an item as organizer.
 
