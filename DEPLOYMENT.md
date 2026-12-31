@@ -31,9 +31,9 @@ NEXTAUTH_URL="https://your-domain.vercel.app"
 NEXTAUTH_SECRET="your-generated-secret-here"
 
 # Email (Amazon SES) and file storage (Cloudflare R2) are set up below
-AWS_REGION="your-ses-region"
-AWS_ACCESS_KEY_ID="your-ses-key-id"
-AWS_SECRET_ACCESS_KEY="your-ses-secret"
+SES_REGION="your-ses-region"
+SES_ACCESS_KEY_ID="your-ses-key-id"
+SES_SECRET_ACCESS_KEY="your-ses-secret"
 EMAIL_FROM="noreply@yourdomain.com"
 
 # Cron job authentication
@@ -89,7 +89,7 @@ Preview deployments skip automatic migration deployment by default. Set `SPARTAN
 1. In the [SES console](https://console.aws.amazon.com/ses/), pick a region and verify your sending domain by adding the DNS records it shows
 2. Request production access; until it is granted, SES only delivers to addresses you have verified
 3. Create an IAM user allowed only `ses:SendEmail`, and create an access key for it
-4. In Vercel, set `AWS_REGION` (the region from step 1), `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `EMAIL_FROM` and, for a sender name, `EMAIL_FROM_NAME`
+4. In Vercel, set `SES_REGION` (the region from step 1), `SES_ACCESS_KEY_ID`, `SES_SECRET_ACCESS_KEY`, `EMAIL_FROM` and, for a sender name, `EMAIL_FROM_NAME`
 
 #### Mailchimp Transactional (legacy)
 
@@ -469,7 +469,7 @@ bunx prisma db pull
 ##### Error: "Email sending failed"
 
 ```bash
-# Check AWS_REGION is the region the domain is verified in
+# Check SES_REGION is the region the domain is verified in
 # Verify sender domain is verified in SES
 # Check the account has left the SES sandbox, and its sending limits
 # Review bounces and complaints in the SES console

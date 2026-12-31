@@ -27,13 +27,13 @@ export type EmailProvider = "ses" | "brevo" | "mailchimp" | "log";
 /**
  * Resolve the active provider: explicit EMAIL_PROVIDER wins; otherwise infer
  * from configured credentials (Brevo key, then Mailchimp key for backwards
- * compatibility, then AWS region), falling back to the log provider.
+ * compatibility, then SES region), falling back to the log provider.
  */
 export function resolveEmailProvider(): EmailProvider {
   if (env.EMAIL_PROVIDER) return env.EMAIL_PROVIDER;
   if (env.BREVO_API_KEY) return "brevo";
   if (env.MAILCHIMP_API_KEY) return "mailchimp";
-  if (env.AWS_REGION) return "ses";
+  if (env.SES_REGION || env.AWS_REGION) return "ses";
   return "log";
 }
 
@@ -54,9 +54,20 @@ let sesClient: SESv2Client | null = null;
 
 function getSesClient(): SESv2Client {
   if (sesClient) return sesClient;
-  // Region/credentials come from AWS_REGION and the default provider chain
-  // (env credentials or Vercel OIDC); SESv2Client validates at send time.
-  sesClient = new SESv2Client(env.AWS_REGION ? { region: env.AWS_REGION } : {});
+  // SES_* wins; otherwise AWS_REGION and the default provider chain apply
+  // (AWS env credentials or Vercel OIDC). SESv2Client validates at send time.
+  const region = env.SES_REGION || env.AWS_REGION;
+  sesClient = new SESv2Client({
+    ...(region ? { region } : {}),
+    ...(env.SES_ACCESS_KEY_ID && env.SES_SECRET_ACCESS_KEY
+      ? {
+          credentials: {
+            accessKeyId: env.SES_ACCESS_KEY_ID,
+            secretAccessKey: env.SES_SECRET_ACCESS_KEY,
+          },
+        }
+      : {}),
+  });
   return sesClient;
 }
 

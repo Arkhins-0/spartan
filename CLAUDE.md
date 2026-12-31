@@ -334,7 +334,7 @@ export default async function RosterPage({ params }: { params: { teamId: string 
 
 Email is provider-agnostic behind `sendEmail()` in `lib/email/client.ts`:
 - Providers: AWS SES (`@aws-sdk/client-sesv2`, recommended), Brevo (REST API via `fetch`, `BREVO_API_KEY`, optional `EMAIL_FROM_NAME`, which SES also uses), Mailchimp Transactional (legacy), and a dev-only `log` provider
-- Selection: `EMAIL_PROVIDER` env var, or inferred from credentials (`BREVO_API_KEY` → brevo, `MAILCHIMP_API_KEY` → mailchimp, `AWS_REGION` → ses), else `log`
+- Selection: `EMAIL_PROVIDER` env var, or inferred from credentials (`BREVO_API_KEY` → brevo, `MAILCHIMP_API_KEY` → mailchimp, `SES_REGION` → ses), else `log`
 - The app boots without email credentials; in production an unconfigured send throws at send time (never at boot)
 - SES and Brevo send one API call per recipient so recipients never see each other's addresses (matches Mailchimp's `preserve_recipients: false` default)
 - All templates in `lib/email/templates.ts` call `sendEmail()` — never import a provider SDK directly
@@ -376,9 +376,10 @@ EMAIL_PROVIDER                # ses | brevo | mailchimp | log (inferred from cre
 BREVO_API_KEY / EMAIL_FROM_NAME  # Brevo transactional API key + optional sender display name
 STORAGE_PROVIDER              # s3 | vercel-blob | none (inferred: S3_BUCKET -> s3, BLOB_READ_WRITE_TOKEN -> vercel-blob)
 S3_BUCKET / S3_REGION         # Private S3-compatible bucket for documents + galleries (S3_ENDPOINT, S3_FORCE_PATH_STYLE for R2/MinIO/B2)
-S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY  # Storage's own key pair (R2), separate from the AWS_* pair SES uses; falls back to the AWS default chain
+S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY  # Storage's own key pair (R2), separate from the SES_* pair; falls back to the AWS default chain
 BLOB_READ_WRITE_TOKEN         # Vercel Blob alternative
-AWS_REGION                     # SES region (EMAIL_PROVIDER=ses; credentials via AWS env vars)
+SES_REGION                     # SES region (EMAIL_PROVIDER=ses)
+SES_ACCESS_KEY_ID / SES_SECRET_ACCESS_KEY  # SES's own key pair; AWS_REGION and the AWS default chain still work without them
 MAILCHIMP_API_KEY              # Mailchimp Transactional API key (EMAIL_PROVIDER=mailchimp)
 NEXT_PUBLIC_UMAMI_WEBSITE_ID  # Umami analytics (privacy-friendly)
 ```

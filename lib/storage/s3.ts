@@ -31,7 +31,7 @@ const KEY_PATTERN = /^[A-Za-z0-9/_.-]+$/;
 
 let client: S3Client | null = null;
 
-/** R2 has one region, "auto". Never hand it AWS_REGION, which belongs to SES. */
+/** R2 has one region, "auto". Never hand it AWS_REGION, which is not about R2. */
 function region(): string | undefined {
   if (env.S3_REGION) return env.S3_REGION;
   if (env.S3_ENDPOINT && new URL(env.S3_ENDPOINT).hostname.endsWith(".r2.cloudflarestorage.com")) {

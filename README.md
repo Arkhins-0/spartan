@@ -78,10 +78,10 @@ DATABASE_URL="postgresql://user:password@ep-xxx.us-east-2.aws.neon.tech/dbname?s
 NEXTAUTH_URL="http://localhost:3000"  # Use your domain in production
 NEXTAUTH_SECRET=""  # Generate with: openssl rand -base64 32
 
-# Email (Amazon SES) — leave AWS_REGION blank to print emails instead of sending
-AWS_REGION=""  # The region your domain is verified in, e.g. "ap-south-1"
-AWS_ACCESS_KEY_ID=""
-AWS_SECRET_ACCESS_KEY=""
+# Email (Amazon SES) — leave SES_REGION blank to print emails instead of sending
+SES_REGION=""  # The region your domain is verified in, e.g. "ap-south-1"
+SES_ACCESS_KEY_ID=""
+SES_SECRET_ACCESS_KEY=""
 EMAIL_FROM="noreply@yourdomain.com"  # Must be verified in SES
 EMAIL_FROM_NAME="Spartan"
 
@@ -288,12 +288,12 @@ Spartan sends through a provider-agnostic `sendEmail()` seam (`lib/email/client.
 **Option A — AWS SES (recommended)**:
 
 1. Verify your sending domain (or sender address) in the [SES console](https://console.aws.amazon.com/ses/) and request production access; until then SES only delivers to addresses you have verified
-2. Create an IAM user allowed `ses:SendEmail` and set its key as `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`, or use Vercel's AWS integration (OIDC). File storage has its own `S3_*` key, so the two never mix
+2. Create an IAM user allowed `ses:SendEmail` and set its key as `SES_ACCESS_KEY_ID` / `SES_SECRET_ACCESS_KEY`, or use Vercel's AWS integration (OIDC). File storage has its own `S3_*` key, so the two never mix
 3. Set environment variables:
 
    ```bash
    EMAIL_PROVIDER="ses"
-   AWS_REGION="us-east-1"
+   SES_REGION="us-east-1"
    EMAIL_FROM="noreply@yourdomain.com"  # Must be SES-verified
    EMAIL_FROM_NAME="Spartan"            # Optional sender name
    ```
@@ -491,9 +491,9 @@ NEXTAUTH_URL="https://your-app.vercel.app"  # Your actual domain
 NEXTAUTH_SECRET="your-32-character-secret"   # Same as development or generate new
 
 # Email (Amazon SES)
-AWS_REGION="your-ses-region"
-AWS_ACCESS_KEY_ID="your-ses-key-id"
-AWS_SECRET_ACCESS_KEY="your-ses-secret"
+SES_REGION="your-ses-region"
+SES_ACCESS_KEY_ID="your-ses-key-id"
+SES_SECRET_ACCESS_KEY="your-ses-secret"
 EMAIL_FROM="noreply@yourdomain.com"
 
 # File storage (Cloudflare R2)
@@ -742,7 +742,7 @@ The application code requires no changes - only the connection string changes.
 SES is built in — migrating is configuration only, no code changes:
 
 1. **Set up AWS SES** and verify your sending domain
-2. **Set `EMAIL_PROVIDER="ses"` and `AWS_REGION`**, and provide AWS credentials (env vars or Vercel AWS integration)
+2. **Set `EMAIL_PROVIDER="ses"` and `SES_REGION`**, and provide credentials (`SES_ACCESS_KEY_ID` / `SES_SECRET_ACCESS_KEY`, or Vercel's AWS integration)
 3. **Remove `MAILCHIMP_API_KEY`** once cut over
 4. **Monitor delivery rates** during transition
 

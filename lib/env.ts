@@ -11,7 +11,7 @@ const envSchema = z.object({
 
     // Email Service — provider is optional; when unset it is inferred from
     // credentials (BREVO_API_KEY -> brevo, MAILCHIMP_API_KEY -> mailchimp,
-    // AWS_REGION -> ses) and falls back to a log-only provider so the app
+    // SES_REGION -> ses) and falls back to a log-only provider so the app
     // boots without email creds.
     EMAIL_PROVIDER: z.enum(['ses', 'brevo', 'mailchimp', 'log']).optional(),
     BREVO_API_KEY: z.string().optional(),
@@ -39,7 +39,11 @@ const envSchema = z.object({
     NEXT_PUBLIC_HOTJAR_ID: z.string().optional(),
     NEXT_PUBLIC_MIXPANEL_TOKEN: z.string().optional(),
 
-    // SES region. SES credentials come from the AWS default chain.
+    // Amazon SES. Without the SES_* values, AWS_REGION and the AWS default
+    // credential chain apply.
+    SES_REGION: z.string().optional(),
+    SES_ACCESS_KEY_ID: z.string().optional(),
+    SES_SECRET_ACCESS_KEY: z.string().optional(),
     AWS_REGION: z.string().optional(),
 
     // Payments — Stripe Connect (optional; payments disabled when unset)
@@ -58,7 +62,7 @@ const envSchema = z.object({
     // Any S3-compatible endpoint (Cloudflare R2, MinIO, Backblaze B2).
     S3_ENDPOINT: z.string().url('S3_ENDPOINT must be a valid URL').optional(),
     S3_FORCE_PATH_STYLE: z.enum(['true', 'false']).optional(),
-    // Storage's own key pair, separate from the AWS_* one SES uses.
+    // Storage's own key pair, separate from the SES_* one.
     S3_ACCESS_KEY_ID: z.string().optional(),
     S3_SECRET_ACCESS_KEY: z.string().optional(),
     BLOB_READ_WRITE_TOKEN: z.string().optional(),
@@ -100,6 +104,9 @@ function validateEnv() {
             NEXT_PUBLIC_VERCEL_ANALYTICS_ID: process.env.NEXT_PUBLIC_VERCEL_ANALYTICS_ID,
             NEXT_PUBLIC_HOTJAR_ID: process.env.NEXT_PUBLIC_HOTJAR_ID,
             NEXT_PUBLIC_MIXPANEL_TOKEN: process.env.NEXT_PUBLIC_MIXPANEL_TOKEN,
+            SES_REGION: process.env.SES_REGION,
+            SES_ACCESS_KEY_ID: process.env.SES_ACCESS_KEY_ID,
+            SES_SECRET_ACCESS_KEY: process.env.SES_SECRET_ACCESS_KEY,
             AWS_REGION: process.env.AWS_REGION,
             STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY,
             STRIPE_CONNECT_WEBHOOK_SECRET: process.env.STRIPE_CONNECT_WEBHOOK_SECRET,
@@ -142,7 +149,7 @@ function validateEnv() {
             console.error('   NEXTAUTH_SECRET - Random secret (generate with: openssl rand -base64 32)')
             console.error('   EMAIL_FROM - Sender email address')
             console.error('\n📧 Email provider (optional — emails are logged, not sent, when unconfigured):')
-            console.error('   EMAIL_PROVIDER=ses       requires AWS_REGION (+ AWS credentials)')
+            console.error('   EMAIL_PROVIDER=ses       requires SES_REGION (+ SES_ACCESS_KEY_ID, SES_SECRET_ACCESS_KEY)')
             console.error('   EMAIL_PROVIDER=brevo     requires BREVO_API_KEY')
             console.error('   EMAIL_PROVIDER=mailchimp requires MAILCHIMP_API_KEY')
             console.error('\n💡 Copy .env.example to .env.local and fill in the values')
@@ -167,8 +174,12 @@ function assertEmailProviderConfig(env: z.infer<typeof envSchema>): void {
         console.error('🚨 EMAIL_PROVIDER=mailchimp requires MAILCHIMP_API_KEY to be set')
         process.exit(1)
     }
-    if (env.EMAIL_PROVIDER === 'ses' && !env.AWS_REGION) {
-        console.error('🚨 EMAIL_PROVIDER=ses requires AWS_REGION to be set (credentials via AWS env vars or Vercel OIDC)')
+    if (env.EMAIL_PROVIDER === 'ses' && !env.SES_REGION && !env.AWS_REGION) {
+        console.error('🚨 EMAIL_PROVIDER=ses requires SES_REGION to be set (credentials via SES_ACCESS_KEY_ID/SES_SECRET_ACCESS_KEY, AWS env vars or Vercel OIDC)')
+        process.exit(1)
+    }
+    if (Boolean(env.SES_ACCESS_KEY_ID) !== Boolean(env.SES_SECRET_ACCESS_KEY)) {
+        console.error('🚨 SES_ACCESS_KEY_ID and SES_SECRET_ACCESS_KEY must be set together')
         process.exit(1)
     }
 }

@@ -5,12 +5,16 @@ const state = vi.hoisted(() => ({
     EMAIL_PROVIDER: undefined as string | undefined,
     BREVO_API_KEY: undefined as string | undefined,
     MAILCHIMP_API_KEY: undefined as string | undefined,
+    SES_REGION: undefined as string | undefined,
+    SES_ACCESS_KEY_ID: undefined as string | undefined,
+    SES_SECRET_ACCESS_KEY: undefined as string | undefined,
     AWS_REGION: undefined as string | undefined,
     EMAIL_FROM: "noreply@spartan.arkhins.com",
     EMAIL_FROM_NAME: undefined as string | undefined,
   },
   isProduction: false,
   sesSend: vi.fn(),
+  sesConfig: vi.fn(),
   mailchimpSend: vi.fn(),
 }));
 
@@ -28,6 +32,9 @@ vi.mock("@aws-sdk/client-sesv2", () => {
     constructor(public input: unknown) {}
   }
   class SESv2Client {
+    constructor(config: unknown) {
+      state.sesConfig(config);
+    }
     send = (command: InstanceType<typeof SendEmailCommand>) => state.sesSend(command.input);
   }
   return { SESv2Client, SendEmailCommand };
@@ -47,11 +54,15 @@ beforeEach(() => {
     EMAIL_PROVIDER: undefined,
     BREVO_API_KEY: undefined,
     MAILCHIMP_API_KEY: undefined,
+    SES_REGION: undefined,
+    SES_ACCESS_KEY_ID: undefined,
+    SES_SECRET_ACCESS_KEY: undefined,
     AWS_REGION: undefined,
     EMAIL_FROM: "noreply@spartan.arkhins.com",
     EMAIL_FROM_NAME: undefined,
   };
   state.isProduction = false;
+  state.sesConfig.mockReset();
   state.sesSend.mockReset().mockResolvedValue({ MessageId: "id" });
   state.mailchimpSend.mockReset().mockResolvedValue([{ email: "a@b.c", status: "sent" }]);
 });
@@ -80,6 +91,12 @@ describe("resolveEmailProvider", () => {
     state.env.MAILCHIMP_API_KEY = "mc-key";
     const { resolveEmailProvider } = await loadClient();
     expect(resolveEmailProvider()).toBe("brevo");
+  });
+
+  it("infers ses from SES_REGION", async () => {
+    state.env.SES_REGION = "ap-south-1";
+    const { resolveEmailProvider } = await loadClient();
+    expect(resolveEmailProvider()).toBe("ses");
   });
 
   it("infers ses from AWS_REGION when no Mailchimp key is set", async () => {
@@ -119,6 +136,24 @@ describe("sendEmail via SES", () => {
       expect(input.Content.Simple.Body.Html.Data).toBe("<p>Hi</p>");
       expect(input.Content.Simple.Body.Text.Data).toBe("Hi");
     });
+  });
+
+  it("signs in with the SES_* values when they are set", async () => {
+    state.env.SES_REGION = "ap-south-1";
+    state.env.SES_ACCESS_KEY_ID = "ses-id";
+    state.env.SES_SECRET_ACCESS_KEY = "ses-secret";
+    const { sendEmail } = await loadClient();
+    await sendEmail({ to: [{ email: "one@example.com" }], subject: "S", html: "<p>H</p>" });
+    expect(state.sesConfig).toHaveBeenCalledWith({
+      region: "ap-south-1",
+      credentials: { accessKeyId: "ses-id", secretAccessKey: "ses-secret" },
+    });
+  });
+
+  it("falls back to AWS_REGION and the default credential chain", async () => {
+    const { sendEmail } = await loadClient();
+    await sendEmail({ to: [{ email: "one@example.com" }], subject: "S", html: "<p>H</p>" });
+    expect(state.sesConfig).toHaveBeenCalledWith({ region: "us-east-1" });
   });
 
   it("sends under the configured sender name", async () => {
