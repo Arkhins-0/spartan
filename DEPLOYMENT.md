@@ -11,7 +11,7 @@ This application is optimized for deployment on Vercel with the following config
 ### Prerequisites
 
 1. **Neon Database**: Set up a PostgreSQL database on [Neon](https://console.neon.tech)
-2. **Mailchimp Transactional**: Set up an account and get API key from [Mandrill](https://mandrillapp.com/settings)
+2. **Email and file storage**: An AWS account for SES and a Cloudflare account for R2 (see [Email Service Setup](#email-service-setup))
 3. **Vercel Account**: Sign up at [vercel.com](https://vercel.com)
 4. **Domain** (Optional): Custom domain for production use
 5. **GitHub Repository**: Code repository connected to Vercel
@@ -30,8 +30,10 @@ DATABASE_URL="postgresql://user:password@ep-xxx.us-east-2.aws.neon.tech/dbname?s
 NEXTAUTH_URL="https://your-domain.vercel.app"
 NEXTAUTH_SECRET="your-generated-secret-here"
 
-# Email Service
-MAILCHIMP_API_KEY="your-mailchimp-transactional-api-key"
+# Email (Amazon SES) and file storage (Cloudflare R2) are set up below
+AWS_REGION="your-ses-region"
+AWS_ACCESS_KEY_ID="your-ses-key-id"
+AWS_SECRET_ACCESS_KEY="your-ses-secret"
 EMAIL_FROM="noreply@yourdomain.com"
 
 # Cron job authentication
@@ -46,15 +48,15 @@ UPTIME_CHECK_TOKEN="your-generated-uptime-token-here"
 1. Go to your project dashboard on Vercel
 2. Navigate to **Settings** → **Environment Variables**
 3. Add each variable with appropriate values for each environment:
-   - **Production**: `spartan.arkhins.com`, production Neon database, production Mailchimp sender, production `CRON_SECRET`
-   - **Preview/Staging**: Vercel preview URLs, staging Neon database, staging Mailchimp sender, separate `CRON_SECRET`
+   - **Production**: `spartan.arkhins.com`, production Neon database, production SES sender and R2 bucket, production `CRON_SECRET`
+   - **Preview/Staging**: Vercel preview URLs, staging Neon database, staging SES sender and R2 bucket, separate `CRON_SECRET`
    - **Development**: Local development values (optional)
 
 #### Environment Variable Security
 
 - **Never commit** `.env.local` or `.env.production` files
 - **Use strong secrets**: Generate `NEXTAUTH_SECRET` with `openssl rand -base64 32`
-- **Verify domains**: Ensure `EMAIL_FROM` domain is verified in Mailchimp
+- **Verify domains**: Ensure `EMAIL_FROM` domain is verified in SES
 - **Test locally**: Run `bun run validate-env` and `bun run deployment:check` before deployment
 - **Separate environments**: Do not reuse production database URLs, email API keys, or cron secrets in Preview/Staging
 - **Scoped uptime token**: Store the same `UPTIME_CHECK_TOKEN` in Vercel and the GitHub Actions secret used by the uptime workflow. It is only sent to the protected `health` target, not to public URLs.
@@ -82,12 +84,42 @@ Preview deployments skip automatic migration deployment by default. Set `SPARTAN
 
 ### Email Service Setup
 
-#### Mailchimp Transactional (Mandrill)
+#### Amazon SES (recommended)
 
-1. Sign up for Mailchimp Transactional at [mandrillapp.com](https://mandrillapp.com)
-2. Generate an API key in Settings → SMTP & API Info
-3. Set the API key as `MAILCHIMP_API_KEY` in Vercel
-4. Configure `EMAIL_FROM` with your verified sender email
+1. In the [SES console](https://console.aws.amazon.com/ses/), pick a region and verify your sending domain by adding the DNS records it shows
+2. Request production access; until it is granted, SES only delivers to addresses you have verified
+3. Create an IAM user allowed only `ses:SendEmail`, and create an access key for it
+4. In Vercel, set `AWS_REGION` (the region from step 1), `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `EMAIL_FROM` and, for a sender name, `EMAIL_FROM_NAME`
+
+#### Mailchimp Transactional (legacy)
+
+1. Generate an API key in [Mandrill](https://mandrillapp.com) under Settings → SMTP & API Info
+2. Set `EMAIL_PROVIDER="mailchimp"` and `MAILCHIMP_API_KEY` in Vercel
+3. Configure `EMAIL_FROM` with your verified sender email
+
+### File Storage Setup
+
+Documents and event galleries are stored in a private Cloudflare R2 bucket. The
+settings are named `S3_*` because R2 speaks the S3 protocol; any S3-compatible
+service works.
+
+1. In the Cloudflare dashboard, open **R2** and create a bucket. Leave public access off: every read goes through a signed link that expires
+2. Under **Manage API tokens**, create a token with **Object Read & Write** on that bucket only
+3. In Vercel, set `S3_BUCKET`, `S3_ENDPOINT` (`https://<account-id>.r2.cloudflarestorage.com`), `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION="auto"` and `S3_FORCE_PATH_STYLE="true"`
+4. In the bucket's settings, add this **CORS policy** with your own addresses. Browsers upload straight to R2, and without it every upload is blocked:
+
+   ```json
+   [
+     {
+       "AllowedOrigins": ["https://spartan.arkhins.com", "http://localhost:3000"],
+       "AllowedMethods": ["GET", "PUT"],
+       "AllowedHeaders": ["content-type"],
+       "MaxAgeSeconds": 3600
+     }
+   ]
+   ```
+
+5. Redeploy. The security policy that lets the browser reach the bucket is built from these settings, so changing them needs a new build
 
 ### Security Configuration
 
@@ -309,15 +341,15 @@ docker run -p 3000:3000 --env-file .env.production spartan
 
 ### Email Domain Verification
 
-1. **Add Domain to Mailchimp**:
+1. **Add Domain to SES**:
 
-   - Go to Mailchimp → Settings → Sending Domains
+   - Go to the SES console → Identities → Create identity
    - Add your domain and verify DNS records
 
 2. **Test Email Delivery**:
    - Send test invitations
    - Check spam folders and delivery rates
-   - Monitor Mailchimp delivery reports
+   - Watch bounces and complaints in the SES console
 
 ### Database Optimization
 
@@ -333,7 +365,7 @@ docker run -p 3000:3000 --env-file .env.production spartan
 - **Vercel Analytics**: Performance and usage metrics
 - **Vercel Function Logs**: Runtime logs and errors
 - **Neon Dashboard**: Database performance and connections
-- **Mailchimp Reports**: Email delivery and engagement
+- **SES Account Dashboard**: Email delivery and engagement
 - **GitHub Actions uptime checks**: Scheduled checks for `https://spartan.arkhins.com`, `https://spartan.arkhins.com/docs`, and the token-protected `https://spartan.arkhins.com/api/health`; workflow failures provide maintainer notifications through GitHub.
 
 ### Recommended Additional Monitoring
@@ -351,7 +383,7 @@ Vendor account creation, monitor activation, alert destinations, and production 
 
 - Review Vercel function logs for errors
 - Check Neon database performance metrics
-- Monitor email delivery rates in Mailchimp
+- Monitor email delivery rates in SES
 
 **Monthly:**
 
@@ -379,7 +411,7 @@ bun run validate-env
 # - Ensure all required variables are set
 # - Generate new NEXTAUTH_SECRET: openssl rand -base64 32
 # - Verify DATABASE_URL includes ?sslmode=require
-# - Check MAILCHIMP_API_KEY format (starts with 'md-')
+# - Set S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY together, or neither
 ```
 
 #### Database Connection Issues
@@ -437,10 +469,10 @@ bunx prisma db pull
 ##### Error: "Email sending failed"
 
 ```bash
-# Check Mailchimp API key is valid
-# Verify sender domain is verified in Mailchimp
-# Check Mailchimp account status and limits
-# Review Mailchimp delivery reports for bounces/spam
+# Check AWS_REGION is the region the domain is verified in
+# Verify sender domain is verified in SES
+# Check the account has left the SES sandbox, and its sending limits
+# Review bounces and complaints in the SES console
 ```
 
 ##### Error: "Database connection pool exhausted"
@@ -474,7 +506,7 @@ bunx prisma db pull
 
 **Emails not being delivered:**
 
-- Check Mailchimp delivery reports
+- Check bounces and complaints in the SES console
 - Verify sender domain reputation
 - Review spam folder and email client filtering
 - Test with different email providers
@@ -484,7 +516,7 @@ bunx prisma db pull
 - Verify email addresses are valid
 - Check sender domain authentication (SPF, DKIM)
 - Review email content for spam triggers
-- Monitor Mailchimp reputation metrics
+- Monitor reputation metrics in the SES console
 
 ### Getting Help
 
@@ -515,7 +547,7 @@ bunx prisma db pull
 3. **Monitor Dashboards**:
    - Vercel: Function logs, analytics, deployment status
    - Neon: Database performance, connections, queries
-   - Mailchimp: Delivery reports, account status
+   - SES: Bounces, complaints, sending limits
 
 #### Community Support
 

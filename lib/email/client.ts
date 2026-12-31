@@ -60,10 +60,33 @@ function getSesClient(): SESv2Client {
   return sesClient;
 }
 
-/** RFC 5322 display-name formatting, with quotes stripped from the name. */
+/**
+ * RFC 2047 encoding for names outside ASCII, which SES otherwise rejects.
+ * Each encoded word is limited to 75 characters, so long names are split,
+ * never in the middle of a character.
+ */
+function encodeDisplayName(name: string): string {
+  const chunks: string[] = [];
+  let current = "";
+  for (const char of name) {
+    if (Buffer.byteLength(current + char, "utf8") > 45) {
+      chunks.push(current);
+      current = "";
+    }
+    current += char;
+  }
+  chunks.push(current);
+  return chunks
+    .map((chunk) => `=?UTF-8?B?${Buffer.from(chunk, "utf8").toString("base64")}?=`)
+    .join(" ");
+}
+
+/** RFC 5322 display-name formatting, with quotes and backslashes stripped. */
 function formatSesAddress(recipient: EmailRecipient): string {
-  if (!recipient.name) return recipient.email;
-  return `"${recipient.name.replace(/["\r\n]/g, "")}" <${recipient.email}>`;
+  const name = recipient.name?.replace(/["\\\r\n]/g, "").trim();
+  if (!name) return recipient.email;
+  const displayName = /^[\x20-\x7e]*$/.test(name) ? `"${name}"` : encodeDisplayName(name);
+  return `${displayName} <${recipient.email}>`;
 }
 
 async function sendViaSes(message: EmailMessage): Promise<void> {
@@ -75,7 +98,7 @@ async function sendViaSes(message: EmailMessage): Promise<void> {
     message.to.map((recipient) =>
       client.send(
         new SendEmailCommand({
-          FromEmailAddress: env.EMAIL_FROM,
+          FromEmailAddress: formatSesAddress({ email: env.EMAIL_FROM, name: env.EMAIL_FROM_NAME }),
           Destination: { ToAddresses: [formatSesAddress(recipient)] },
           Content: {
             Simple: {

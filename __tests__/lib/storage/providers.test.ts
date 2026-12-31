@@ -111,6 +111,48 @@ describe("s3 provider references", () => {
   });
 });
 
+describe("s3 provider on Cloudflare R2", () => {
+  async function grantUrl(values: Record<string, string>): Promise<URL> {
+    vi.resetModules();
+    setEnv(values);
+    const { s3Provider: provider } = await import("@/lib/storage/s3");
+    const grant = await provider.createUploadGrant({
+      prefix: PREFIX,
+      contentType: "application/pdf",
+      sizeBytes: 1234,
+    });
+    if (grant.provider !== "s3") throw new Error("expected an s3 grant");
+    return new URL(grant.uploadUrl);
+  }
+
+  const R2 = {
+    S3_BUCKET: "spartan",
+    S3_ENDPOINT: "https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com",
+    S3_FORCE_PATH_STYLE: "true",
+    S3_ACCESS_KEY_ID: "R2KEY",
+    S3_SECRET_ACCESS_KEY: "r2-secret",
+    AWS_REGION: "ap-south-1",
+  };
+
+  it("signs with the storage key pair and region, not the ones SES uses", async () => {
+    vi.stubEnv("AWS_ACCESS_KEY_ID", "AKIASES");
+    vi.stubEnv("AWS_SECRET_ACCESS_KEY", "ses-secret");
+    try {
+      const url = await grantUrl(R2);
+      expect(url.host).toBe("0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com");
+      expect(url.pathname.startsWith(`/spartan/${PREFIX}`)).toBe(true);
+      expect(url.searchParams.get("X-Amz-Credential")).toMatch(/^R2KEY\/\d{8}\/auto\/s3\//);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("does not sign a checksum the browser's upload could never match", async () => {
+    const url = await grantUrl(R2);
+    expect([...url.searchParams.keys()].filter((key) => /checksum/i.test(key))).toEqual([]);
+  });
+});
+
 describe("vercel-blob provider references", () => {
   it("accepts a blob URL under the prefix and stores the URL as the key", () => {
     const url = `https://abc.public.blob.vercel-storage.com/${PREFIX}entry-x1.pdf`;

@@ -1,52 +1,5 @@
 # Email
 
-This directory contains email client configuration and templates.
+All mail goes through `sendEmail()` in `client.ts`. Templates and sending functions live in `templates.ts`; never import a provider SDK anywhere else.
 
-## Files
-
-- `client.ts` - Mailchimp Transactional Email client configuration
-- `templates.ts` - Email templates and sending functions
-
-## Pattern
-
-### Client Configuration
-
-```typescript
-// lib/email/client.ts
-import mailchimp from '@mailchimp/mailchimp_transactional';
-
-export const emailClient = mailchimp(process.env.MAILCHIMP_API_KEY);
-```
-
-### Email Templates
-
-```typescript
-// lib/email/templates.ts
-import { emailClient } from './client';
-
-export async function sendInvitationEmail(
-  email: string,
-  teamName: string,
-  token: string
-) {
-  const inviteUrl = `${process.env.NEXTAUTH_URL}/api/invitations/${token}`;
-
-  await emailClient.messages.send({
-    message: {
-      from_email: process.env.EMAIL_FROM,
-      to: [{ email }],
-      subject: `Join ${teamName} on Spartan`,
-      html: `
-        <p>You've been invited to join ${teamName}!</p>
-        <p><a href="${inviteUrl}">Click here to accept</a></p>
-      `,
-    },
-  });
-}
-```
-
-## Email Types
-
-1. **Invitation Emails** - New member invitations
-2. **Event Notifications** - Event created/updated/cancelled
-3. **RSVP Reminders** - 48 hours before events
+The provider is chosen by `EMAIL_PROVIDER`, or worked out from the settings present: Amazon SES (recommended), Brevo, Mailchimp Transactional, or `log`, which prints emails in development. Setup is in [DEPLOYMENT.md](../../DEPLOYMENT.md#email-service-setup).

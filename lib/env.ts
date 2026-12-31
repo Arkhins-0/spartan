@@ -39,7 +39,7 @@ const envSchema = z.object({
     NEXT_PUBLIC_HOTJAR_ID: z.string().optional(),
     NEXT_PUBLIC_MIXPANEL_TOKEN: z.string().optional(),
 
-    // Optional AWS variables (for future migration)
+    // SES region. SES credentials come from the AWS default chain.
     AWS_REGION: z.string().optional(),
 
     // Payments — Stripe Connect (optional; payments disabled when unset)
@@ -58,6 +58,9 @@ const envSchema = z.object({
     // Any S3-compatible endpoint (Cloudflare R2, MinIO, Backblaze B2).
     S3_ENDPOINT: z.string().url('S3_ENDPOINT must be a valid URL').optional(),
     S3_FORCE_PATH_STYLE: z.enum(['true', 'false']).optional(),
+    // Storage's own key pair, separate from the AWS_* one SES uses.
+    S3_ACCESS_KEY_ID: z.string().optional(),
+    S3_SECRET_ACCESS_KEY: z.string().optional(),
     BLOB_READ_WRITE_TOKEN: z.string().optional(),
     // Signup-event waitlist offer claim window in hours (clamped to event start at runtime)
     EVENT_WAITLIST_CLAIM_HOURS: z.coerce.number().int().min(1).max(168).optional(),
@@ -66,6 +69,11 @@ const envSchema = z.object({
         .enum(['U6', 'U8', 'U10', 'U12', 'U14', 'U16', 'U18', 'JUNIOR', 'ADULT', 'OPEN'])
         .optional(),
 })
+
+/** A setting left blank in .env (`S3_ENDPOINT=""`) means "not set". */
+function withoutBlanks(source: NodeJS.ProcessEnv) {
+    return Object.fromEntries(Object.entries(source).filter(([, value]) => value?.trim()))
+}
 
 // Validate environment variables
 function validateEnv() {
@@ -104,6 +112,8 @@ function validateEnv() {
             S3_REGION: process.env.S3_REGION,
             S3_ENDPOINT: process.env.S3_ENDPOINT,
             S3_FORCE_PATH_STYLE: process.env.S3_FORCE_PATH_STYLE as Env['S3_FORCE_PATH_STYLE'],
+            S3_ACCESS_KEY_ID: process.env.S3_ACCESS_KEY_ID,
+            S3_SECRET_ACCESS_KEY: process.env.S3_SECRET_ACCESS_KEY,
             BLOB_READ_WRITE_TOKEN: process.env.BLOB_READ_WRITE_TOKEN,
             EVENT_WAITLIST_CLAIM_HOURS: process.env.EVENT_WAITLIST_CLAIM_HOURS
                 ? Number(process.env.EVENT_WAITLIST_CLAIM_HOURS)
@@ -113,7 +123,7 @@ function validateEnv() {
     }
 
     try {
-        const env = envSchema.parse(process.env)
+        const env = envSchema.parse(withoutBlanks(process.env))
         assertEmailProviderConfig(env)
         assertStorageProviderConfig(env)
         return env
@@ -170,7 +180,11 @@ function assertEmailProviderConfig(env: z.infer<typeof envSchema>): void {
  */
 function assertStorageProviderConfig(env: z.infer<typeof envSchema>): void {
     if (env.STORAGE_PROVIDER === 's3' && !env.S3_BUCKET) {
-        console.error('🚨 STORAGE_PROVIDER=s3 requires S3_BUCKET to be set (credentials via AWS env vars or Vercel OIDC)')
+        console.error('🚨 STORAGE_PROVIDER=s3 requires S3_BUCKET to be set (credentials via S3_ACCESS_KEY_ID/S3_SECRET_ACCESS_KEY, AWS env vars or Vercel OIDC)')
+        process.exit(1)
+    }
+    if (Boolean(env.S3_ACCESS_KEY_ID) !== Boolean(env.S3_SECRET_ACCESS_KEY)) {
+        console.error('🚨 S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY must be set together')
         process.exit(1)
     }
     if (env.STORAGE_PROVIDER === 'vercel-blob' && !env.BLOB_READ_WRITE_TOKEN) {

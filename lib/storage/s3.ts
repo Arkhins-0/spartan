@@ -31,16 +31,44 @@ const KEY_PATTERN = /^[A-Za-z0-9/_.-]+$/;
 
 let client: S3Client | null = null;
 
+/** R2 has one region, "auto". Never hand it AWS_REGION, which belongs to SES. */
+function region(): string | undefined {
+  if (env.S3_REGION) return env.S3_REGION;
+  if (env.S3_ENDPOINT && new URL(env.S3_ENDPOINT).hostname.endsWith(".r2.cloudflarestorage.com")) {
+    return "auto";
+  }
+  return env.AWS_REGION;
+}
+
+/**
+ * Storage has its own key pair so the bucket and SES can live at different
+ * companies (R2 for files, AWS for email). Without one, the SDK's default
+ * chain applies: AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY, an instance role,
+ * or Vercel's OIDC integration.
+ */
+function credentials() {
+  if (!env.S3_ACCESS_KEY_ID || !env.S3_SECRET_ACCESS_KEY) return {};
+  return {
+    credentials: {
+      accessKeyId: env.S3_ACCESS_KEY_ID,
+      secretAccessKey: env.S3_SECRET_ACCESS_KEY,
+    },
+  };
+}
+
 function getClient(): S3Client {
   if (client) return client;
-  const region = env.S3_REGION ?? env.AWS_REGION;
+  const resolvedRegion = region();
   client = new S3Client({
-    ...(region ? { region } : {}),
+    ...(resolvedRegion ? { region: resolvedRegion } : {}),
     ...(env.S3_ENDPOINT ? { endpoint: env.S3_ENDPOINT } : {}),
     // Path-style is what MinIO and most self-hosted gateways expect.
     forcePathStyle: env.S3_FORCE_PATH_STYLE === "true",
-    // Credentials come from the default provider chain: AWS_ACCESS_KEY_ID /
-    // AWS_SECRET_ACCESS_KEY, an instance role, or Vercel's OIDC integration.
+    // The SDK otherwise signs a checksum of the (empty) body into presigned
+    // PUTs, which cannot match the file the browser then sends.
+    requestChecksumCalculation: "WHEN_REQUIRED",
+    responseChecksumValidation: "WHEN_REQUIRED",
+    ...credentials(),
   });
   return client;
 }

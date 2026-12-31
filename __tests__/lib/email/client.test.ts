@@ -121,6 +121,26 @@ describe("sendEmail via SES", () => {
     });
   });
 
+  it("sends under the configured sender name", async () => {
+    state.env.EMAIL_FROM_NAME = "Spartan";
+    const { sendEmail } = await loadClient();
+    await sendEmail({ to: [{ email: "one@example.com" }], subject: "S", html: "<p>H</p>" });
+    expect(state.sesSend.mock.calls[0][0].FromEmailAddress).toBe(
+      '"Spartan" <noreply@spartan.arkhins.com>'
+    );
+  });
+
+  it("encodes names outside ASCII, which SES rejects as they are", async () => {
+    const name = "செந்தில் குமார் Räikkönen";
+    const { sendEmail } = await loadClient();
+    await sendEmail({ to: [{ email: "one@example.com", name }], subject: "S", html: "<p>H</p>" });
+    const [address] = state.sesSend.mock.calls[0][0].Destination.ToAddresses;
+    expect(address).toMatch(/^[\x20-\x7e]+ <one@example\.com>$/);
+    const words = [...address.matchAll(/=\?UTF-8\?B\?([^?]+)\?=/g)];
+    expect(words.every(([word]) => word.length <= 75)).toBe(true);
+    expect(words.map(([, data]) => Buffer.from(data, "base64").toString("utf8")).join("")).toBe(name);
+  });
+
   it("omits the text body when not provided", async () => {
     const { sendEmail } = await loadClient();
     await sendEmail({ to: [{ email: "one@example.com" }], subject: "S", html: "<p>H</p>" });

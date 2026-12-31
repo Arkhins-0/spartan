@@ -24,7 +24,8 @@ The MVP includes user authentication, race team creation, entry list management 
 - **UI**: MUI v7 with Emotion styling
 - **Database**: PostgreSQL (Neon) via Prisma ORM
 - **Auth**: Auth.js (NextAuth.js) v5 with credentials provider
-- **Email**: Provider-agnostic — AWS SES (recommended) or Mailchimp Transactional via `EMAIL_PROVIDER`
+- **Email**: Provider-agnostic — AWS SES (recommended), Brevo or Mailchimp Transactional via `EMAIL_PROVIDER`
+- **File storage**: Provider-agnostic — Cloudflare R2 (recommended), any S3-compatible bucket, or Vercel Blob
 - **Deployment**: Vercel with automatic migrations
 - **Package Manager**: Bun (faster than npm/yarn)
 
@@ -77,17 +78,23 @@ DATABASE_URL="postgresql://user:password@ep-xxx.us-east-2.aws.neon.tech/dbname?s
 NEXTAUTH_URL="http://localhost:3000"  # Use your domain in production
 NEXTAUTH_SECRET=""  # Generate with: openssl rand -base64 32
 
-# Email Service — "ses" (recommended), "mailchimp", or "log" (dev default when unset)
-# EMAIL_PROVIDER="ses"
-# AWS_REGION="us-east-1"  # SES region; AWS credentials via standard env vars
-MAILCHIMP_API_KEY=""  # Only for EMAIL_PROVIDER="mailchimp"
-EMAIL_FROM="noreply@yourdomain.com"  # Your sender email address
+# Email (Amazon SES) — leave AWS_REGION blank to print emails instead of sending
+AWS_REGION=""  # The region your domain is verified in, e.g. "ap-south-1"
+AWS_ACCESS_KEY_ID=""
+AWS_SECRET_ACCESS_KEY=""
+EMAIL_FROM="noreply@yourdomain.com"  # Must be verified in SES
+EMAIL_FROM_NAME="Spartan"
+
+# File storage (Cloudflare R2) — leave S3_BUCKET blank to turn uploads off
+S3_BUCKET=""
+S3_ENDPOINT=""  # https://<account-id>.r2.cloudflarestorage.com
+S3_ACCESS_KEY_ID=""  # R2's own key, separate from the AWS one above
+S3_SECRET_ACCESS_KEY=""
+S3_REGION="auto"
+S3_FORCE_PATH_STYLE="true"
 
 # Optional: Analytics (Umami - privacy-friendly)
 NEXT_PUBLIC_UMAMI_WEBSITE_ID=""  # Get from https://cloud.umami.is
-
-# Optional: For future AWS migration
-AWS_REGION="us-east-1"
 ```
 
 **Required Environment Variables:**
@@ -101,7 +108,7 @@ AWS_REGION="us-east-1"
 
 - `NEXT_PUBLIC_UMAMI_WEBSITE_ID` - Umami analytics website ID (leave empty to disable tracking)
 - `STRIPE_SECRET_KEY` / `STRIPE_CONNECT_WEBHOOK_SECRET` / `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` / `STRIPE_PLATFORM_FEE_BPS` - Stripe Connect for circuit session and signup-event payments (unset = free/manual-payment mode)
-- `STORAGE_PROVIDER` / `S3_BUCKET` / `S3_REGION` / `S3_ENDPOINT` / `BLOB_READ_WRITE_TOKEN` - Object storage for association documents and event galleries: a private S3-compatible bucket (recommended; signed, expiring reads) or Vercel Blob. Inferred from credentials when `STORAGE_PROVIDER` is unset; nothing set = uploads disabled
+- `STORAGE_PROVIDER` / `S3_BUCKET` / `S3_ENDPOINT` / `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` / `S3_REGION` / `BLOB_READ_WRITE_TOKEN` - Object storage for association documents and event galleries: a private Cloudflare R2 or other S3-compatible bucket (recommended; signed, expiring reads) or Vercel Blob. Setup: [DEPLOYMENT.md](./DEPLOYMENT.md#file-storage-setup). Inferred from credentials when `STORAGE_PROVIDER` is unset; nothing set = uploads disabled
 - `EVENT_WAITLIST_CLAIM_HOURS` - Waitlist offer claim window in hours (default 24)
 - `STATS_MIN_AGE_LEVEL` - Minimum age classification allowing game scores/stats (default `U10`)
 
@@ -280,14 +287,15 @@ Spartan sends through a provider-agnostic `sendEmail()` seam (`lib/email/client.
 
 **Option A — AWS SES (recommended)**:
 
-1. Verify your sending domain (or sender address) in the [SES console](https://console.aws.amazon.com/ses/) and move out of the SES sandbox for production sending
-2. Provide credentials via the standard AWS env vars (`AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`) or Vercel's AWS integration (OIDC)
+1. Verify your sending domain (or sender address) in the [SES console](https://console.aws.amazon.com/ses/) and request production access; until then SES only delivers to addresses you have verified
+2. Create an IAM user allowed `ses:SendEmail` and set its key as `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`, or use Vercel's AWS integration (OIDC). File storage has its own `S3_*` key, so the two never mix
 3. Set environment variables:
 
    ```bash
    EMAIL_PROVIDER="ses"
    AWS_REGION="us-east-1"
    EMAIL_FROM="noreply@yourdomain.com"  # Must be SES-verified
+   EMAIL_FROM_NAME="Spartan"            # Optional sender name
    ```
 
 **Option B — Mailchimp Transactional (legacy)**:
@@ -328,8 +336,6 @@ Spartan sends through a provider-agnostic `sendEmail()` seam (`lib/email/client.
 - Event notifications (created/updated/cancelled)
 - RSVP reminders (48 hours before events)
 - Welcome emails for new users
-
-**Future Migration Path:** The email service is abstracted and can easily migrate to AWS SES when you need higher volume or want to consolidate AWS services.
 
 ## Project Structure
 
@@ -484,12 +490,19 @@ DATABASE_URL="postgresql://user:password@ep-xxx.us-east-2.aws.neon.tech/dbname?s
 NEXTAUTH_URL="https://your-app.vercel.app"  # Your actual domain
 NEXTAUTH_SECRET="your-32-character-secret"   # Same as development or generate new
 
-# Email Service
-MAILCHIMP_API_KEY="md-your-api-key"
+# Email (Amazon SES)
+AWS_REGION="your-ses-region"
+AWS_ACCESS_KEY_ID="your-ses-key-id"
+AWS_SECRET_ACCESS_KEY="your-ses-secret"
 EMAIL_FROM="noreply@yourdomain.com"
 
-# Optional
-AWS_REGION="us-east-1"
+# File storage (Cloudflare R2)
+S3_BUCKET="your-bucket"
+S3_ENDPOINT="https://<account-id>.r2.cloudflarestorage.com"
+S3_ACCESS_KEY_ID="your-r2-key-id"
+S3_SECRET_ACCESS_KEY="your-r2-secret"
+S3_REGION="auto"
+S3_FORCE_PATH_STYLE="true"
 ```
 
 #### 4. Database Migration
